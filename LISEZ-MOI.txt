@@ -1,5 +1,5 @@
 VORAK — BON GOÛT
-Version de développement 0.5.2
+Version de développement 0.5.3
 
 FICHIERS
 - index.html : application.
@@ -17,6 +17,8 @@ FONCTIONS DISPONIBLES DANS CETTE VERSION
 - Cuisine : suivi des statuts « à préparer », « en préparation » et « prête ».
 - Caisse : encaissements ultérieurs partiels ou multiples en espèces, TMoney ou Flooz.
 - Regroupement des commandes non réglées d'une même table et calcul du reste global.
+- Vue d'état des six tables (libre, occupée ou réglée à libérer).
+- Libération contrôlée d'une table uniquement lorsque le compte est entièrement réglé.
 - Journal local des actions liées aux commandes.
 - Export et restauration manuels d'une sauvegarde JSON.
 
