@@ -21,12 +21,24 @@
 <div class="wrap">
   <header class="brand"><div class="logo">V</div><div><h1>VORAK</h1><small>GESTION LOCALE · BON GOÛT</small></div></header>
 
+  <section id="cloudAuthScreen" class="panel hidden">
+    <div class="eyebrow">Compte professionnel sécurisé</div>
+    <h2 class="h2">Activer VORAK</h2>
+    <p class="muted">Créez votre compte directeur avec votre adresse Gmail. Une confirmation sera envoyée par e-mail avant l’activation du restaurant.</p>
+    <div class="field"><label for="authEmail">Adresse e-mail de sécurité</label><input id="authEmail" type="email" value="kokoubrekun@gmail.com" readonly autocomplete="username"></div>
+    <div class="field"><label for="authPassword">Mot de passe du compte</label><input id="authPassword" type="password" minlength="10" autocomplete="new-password" placeholder="Choisissez un mot de passe solide"></div>
+    <div class="field"><label for="authPassword2">Confirmer le mot de passe</label><input id="authPassword2" type="password" minlength="10" autocomplete="new-password" placeholder="Répétez le mot de passe"></div>
+    <div id="authMessage"></div>
+    <div class="actions"><button id="authSignup" style="width:100%">Créer mon compte</button><button id="authLogin" class="secondary" style="width:100%">J’ai déjà confirmé mon e-mail</button></div>
+    <div class="notice">Votre mot de passe de compte n’est pas votre PIN VORAK. Ne le partagez avec personne. Le PIN sera créé séparément après confirmation.</div>
+  </section>
+
   <section id="setupScreen" class="panel hidden">
     <div class="eyebrow">Première configuration</div>
     <h2 class="h2">Bienvenue dans VORAK</h2>
     <p class="muted">Créons le profil du restaurant et le code PIN du directeur. Ce code sera personnel et ne sera pas affiché en clair.</p>
     <div class="field"><label for="restaurantName">Nom du restaurant</label><input id="restaurantName" value="BON GOÛT" maxlength="60"></div>
-    <div class="field"><label for="adminName">Nom du directeur</label><input id="adminName" placeholder="Ex. Directeur" maxlength="60"></div>
+    <div class="field"><label for="adminName">Nom du directeur</label><input id="adminName" value="CEO" maxlength="60"></div>
     <div class="field"><label for="setupPin">Code PIN du directeur (4 à 6 chiffres)</label><input id="setupPin" inputmode="numeric" autocomplete="new-password" maxlength="6" type="password" placeholder="••••"></div>
     <div class="field"><label for="setupPin2">Confirmer le code PIN</label><input id="setupPin2" inputmode="numeric" autocomplete="new-password" maxlength="6" type="password" placeholder="••••"></div>
     <div id="setupMessage"></div>
@@ -105,7 +117,7 @@
     <div class="panel"><h3>Exporter une sauvegarde</h3><p class="muted">Enregistrez une copie des données VORAK sur votre iPhone ou partagez-la vers un autre appareil.</p><button id="exportBackup" style="width:100%">Exporter la sauvegarde JSON</button><div class="divider"></div><h3>Restaurer une sauvegarde</h3><p class="muted">La restauration remplace les données présentes sur cet appareil par celles du fichier choisi.</p><input id="restoreFile" type="file" accept=".json,application/json" style="width:100%;color:var(--muted)"><div id="backupMessage"></div><button id="restoreBackup" class="secondary" style="width:100%;margin-top:12px">Restaurer le fichier sélectionné</button><div class="notice">Gardez vos sauvegardes privées : elles contiennent les profils et les empreintes de codes PIN.</div></div>
   </section>
 
-  <div class="foot">VORAK · Données conservées sur cet appareil · FCFA (XOF)</div>
+  <div class="foot">VORAK · BON GOÛT · FCFA (XOF)</div>
 </div>
 
 <div id="staffModal" class="modalback hidden" role="dialog" aria-modal="true" aria-labelledby="staffModalTitle">
@@ -118,6 +130,7 @@
   </form></div>
 </div>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 (() => {
   'use strict';
@@ -125,9 +138,12 @@
   const DB_VERSION = 2;
   const STORES = ['restaurants','settings','users','products','orders','tables','expenses','stockMoves','auditLogs'];
   const ROLE_LABELS = {director:'Directeur',cashier:'Caissier',server:'Serveur',cook:'Cuisinier',stock:'Gestionnaire de stock'};
-  let db, currentUser = null, currentRestaurant = null;
+  let db, currentUser = null, currentRestaurant = null, cloudBootstrap = null;
+  const SUPABASE_URL = 'https://cesqhnqwdzlspaxppffr.supabase.co';
+  const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_BTgHKzAaADuCPWb5WeLP4Q_QvIRetfq';
+  const supabaseClient = window.supabase?.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
   const $ = id => document.getElementById(id);
-  const show = id => { ['setupScreen','loginScreen','dashboardScreen','staffScreen','backupScreen','cashScreen','ordersScreen','tablesScreen','menuScreen'].forEach(s => $(s).classList.add('hidden')); $(id).classList.remove('hidden'); };
+  const show = id => { ['cloudAuthScreen','setupScreen','loginScreen','dashboardScreen','staffScreen','backupScreen','cashScreen','ordersScreen','tablesScreen','menuScreen'].forEach(s => $(s).classList.add('hidden')); $(id).classList.remove('hidden'); };
   const message = (id, text, type='error') => { $(id).innerHTML = text ? `<div class="${type}">${escapeHtml(text)}</div>` : ''; };
   const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   function openDB(){ return new Promise((resolve,reject)=>{ const req=indexedDB.open(DB_NAME,DB_VERSION); req.onupgradeneeded=()=>{ const d=req.result; STORES.forEach(name=>{ if(!d.objectStoreNames.contains(name)){ d.createObjectStore(name,{keyPath:name==='settings'?'key':'id'}); }}); }; req.onsuccess=()=>resolve(req.result); req.onerror=()=>reject(req.error); }); }
@@ -150,7 +166,7 @@
   async function verifyPin(pin,user){ const result=await hashPin(pin,user.pinSalt); return result.hash===user.pinHash; }
   const validPin = p => /^\d{4,6}$/.test(p);
   async function init(){
-    try { db=await openDB(); const users=await getAll('users'); if(!users.length) show('setupScreen'); else await showLogin(); }
+    try { db=await openDB(); const users=await getAll('users'); if(!users.length) show('cloudAuthScreen'); else await showLogin(); }
     catch(err){ show('setupScreen'); message('setupMessage','Impossible d’ouvrir le stockage local : '+err.message); }
     if('serviceWorker' in navigator && (location.protocol==='https:' || location.hostname==='localhost')) navigator.serviceWorker.register('./sw.js').catch(()=>{});
   }
@@ -160,6 +176,47 @@
     $('loginUser').innerHTML=users.map(u=>`<option value="${escapeHtml(u.id)}">${escapeHtml(u.name)} — ${ROLE_LABELS[u.role]}</option>`).join('');
     $('loginPin').value=''; message('loginMessage',''); const r=await getOne('restaurants', (await getOne('settings','activeRestaurantId'))?.value); currentRestaurant=r||{name:'BON GOÛT'}; $('loginTitle').textContent='Connexion · '+currentRestaurant.name; show('loginScreen');
   }
+  async function activateDirectorAccount(){
+    if(!supabaseClient) return message('authMessage','Le service de connexion ne se charge pas. Vérifiez la connexion Internet puis actualisez la page.');
+    const email=$('authEmail').value.trim().toLowerCase(),password=$('authPassword').value,password2=$('authPassword2').value;
+    message('authMessage','');
+    if(email!=='kokoubrekun@gmail.com') return message('authMessage','Utilisez l’adresse e-mail autorisée pour la première activation.');
+    if(password.length<10) return message('authMessage','Choisissez un mot de passe d’au moins 10 caractères.');
+    if(password!==password2) return message('authMessage','Les deux mots de passe ne correspondent pas.');
+    $('authSignup').disabled=true;$('authLogin').disabled=true;
+    try{
+      const {data,error}=await supabaseClient.auth.signUp({email,password,options:{emailRedirectTo:location.origin+location.pathname}});
+      if(error) throw error;
+      if(data.session){
+        await finishDirectorActivation();
+      }else{
+        message('authMessage','Compte demandé. Ouvrez votre boîte Gmail, confirmez le message de Supabase, puis revenez ici et appuyez sur « J’ai déjà confirmé mon e-mail ».','success');
+      }
+    }catch(err){message('authMessage',err.message||'Création du compte impossible.');}
+    finally{$('authSignup').disabled=false;$('authLogin').disabled=false;}
+  }
+  async function finishDirectorActivation(){
+    const email=$('authEmail').value.trim().toLowerCase(),password=$('authPassword').value;
+    const {data,error}=await supabaseClient.auth.signInWithPassword({email,password});
+    if(error) throw error;
+    if(!data.user?.email_confirmed_at) throw new Error('Confirmez d’abord votre adresse e-mail depuis Gmail.');
+    const {data:boot,error:bootError}=await supabaseClient.functions.invoke('bootstrap-director',{body:{restaurantName:'BON GOÛT',displayName:'CEO'}});
+    if(bootError) throw bootError;
+    if(!boot?.success||!boot.restaurantId) throw new Error(boot?.error||'Activation du restaurant non confirmée.');
+    cloudBootstrap={restaurantId:boot.restaurantId,authUserId:data.user.id,email:data.user.email,loginAlias:boot.loginAlias};
+    $('restaurantName').value='BON GOÛT';$('adminName').value='CEO';
+    message('setupMessage','Compte professionnel confirmé. Créez maintenant votre PIN local pour ouvrir VORAK sur cet appareil.','success');
+    $('authPassword').value='';$('authPassword2').value='';
+    show('setupScreen');
+  }
+  $('authSignup').addEventListener('click',activateDirectorAccount);
+  $('authLogin').addEventListener('click',async()=>{
+    if(!supabaseClient) return message('authMessage','Le service de connexion ne se charge pas. Vérifiez la connexion Internet puis actualisez la page.');
+    $('authSignup').disabled=true;$('authLogin').disabled=true;
+    try{await finishDirectorActivation();}
+    catch(err){message('authMessage',err.message||'Connexion impossible.');}
+    finally{$('authSignup').disabled=false;$('authLogin').disabled=false;}
+  });
   $('createAdmin').addEventListener('click',async()=>{
     const restaurantName=$('restaurantName').value.trim(), adminName=$('adminName').value.trim()||'Directeur', pin=$('setupPin').value, pin2=$('setupPin2').value;
     message('setupMessage','');
@@ -167,11 +224,11 @@
     if(!validPin(pin)) return message('setupMessage','Le PIN doit contenir 4 à 6 chiffres.');
     if(pin!==pin2) return message('setupMessage','Les deux codes PIN ne correspondent pas.');
     try{
-      const id='restaurant_'+Date.now(); const cred=await hashPin(pin);
+      const id=cloudBootstrap?.restaurantId||('restaurant_'+Date.now()); const cred=await hashPin(pin);
       await put('restaurants',{id,name:restaurantName,currency:'XOF',createdAt:new Date().toISOString()});
       await put('settings',{key:'activeRestaurantId',value:id});
-      await put('users',{id:'user_director',name:adminName,role:'director',active:true,pinSalt:cred.salt,pinHash:cred.hash,createdAt:new Date().toISOString()});
-      currentRestaurant={id,name:restaurantName}; message('setupMessage','Configuration créée. Connectez-vous avec votre PIN.','success'); await showLogin();
+      await put('users',{id:'user_director',name:adminName,role:'director',active:true,pinSalt:cred.salt,pinHash:cred.hash,authUserId:cloudBootstrap?.authUserId||null,authEmail:cloudBootstrap?.email||null,loginAlias:cloudBootstrap?.loginAlias||null,createdAt:new Date().toISOString()});
+      currentRestaurant={id,name:restaurantName}; message('setupMessage','Configuration créée. Connectez-vous avec votre PIN.','success'); cloudBootstrap=null; await showLogin();
     }catch(err){ message('setupMessage',err.message||'Erreur pendant la configuration.'); }
   });
   $('loginButton').addEventListener('click',async()=>{
