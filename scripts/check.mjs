@@ -15,7 +15,7 @@ const syntax = spawnSync(process.execPath, ["--check", temp], { encoding: "utf8"
 unlinkSync(temp);
 if (syntax.status !== 0) throw new Error(syntax.stderr || "JavaScript syntax check failed.");
 
-for (const required of ["cloudAuthScreen", "auth.signUp", "auth.signInWithPassword", "bootstrap-director", "VORAK_LOCAL_DB", "syncQueue", "getSyncDeviceId", "queueSyncChange", "restaurant_sync_events", "pushSyncQueue", "pullSyncEvents", "startCloudSync", "const DB_VERSION = 3"]) {
+for (const required of ["cloudAuthScreen", "auth.signUp", "auth.signInWithPassword", "bootstrap-director", "VORAK_LOCAL_DB", "syncQueue", "getSyncDeviceId", "queueSyncChange", "restaurant_sync_events", "pushSyncQueue", "pullSyncEvents", "startCloudSync", "makeSyncUuid", "vorak-sync-applied", "subscribe(status", "const DB_VERSION = 3"]) {
   if (!html.includes(required)) throw new Error("Missing required application feature: " + required);
 }
 if (/service_role|SUPABASE_SERVICE_ROLE_KEY/i.test(html)) throw new Error("A privileged server key must never be shipped to the browser.");
