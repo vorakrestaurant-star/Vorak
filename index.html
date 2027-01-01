@@ -58,7 +58,7 @@
 
   <section id="dashboardScreen" class="hidden">
     <div class="topbar"><div><div class="eyebrow" id="dashRestaurant">BON GOÛT</div><h2 class="h2" style="margin:2px 0">Tableau de bord</h2></div><div style="text-align:right"><div class="userchip" id="currentUser"></div><button class="secondary" id="logoutButton" style="margin-top:8px;padding:8px 11px;font-size:12px">Déconnexion</button></div></div>
-    <div class="panel" style="margin-top:0"><div class="eyebrow">VORAK · VERSION 0.7.0</div><h2 class="h2">Bonjour 👋</h2><p class="muted" id="welcomeText">Votre espace de gestion est prêt.</p><div class="notice">Cette version ajoute les commandes transmises directement à la cuisine, les paiements multiples, les comptes de table partagés et la libération contrôlée des tables.</div></div>
+    <div class="panel" style="margin-top:0"><div class="eyebrow">VORAK · VERSION 0.8.0</div><h2 class="h2">Bonjour 👋</h2><p class="muted" id="welcomeText">Votre espace de gestion est prêt.</p><div class="notice">Commandes directes à la cuisine, paiements multiples et comptes de table partagés.</div><div class="notice" id="syncStatus">Synchronisation : en attente de connexion.</div></div>
     <div class="grid" id="moduleGrid"></div>
   </section>
 
@@ -150,7 +150,7 @@
   function request(store, mode, fn){ return new Promise((resolve,reject)=>{ const tx=db.transaction(store,mode); const req=fn(tx.objectStore(store)); req.onsuccess=()=>resolve(req.result); req.onerror=()=>reject(req.error); tx.onabort=()=>reject(tx.error); }); }
   const getAll = store => request(store,'readonly',s=>s.getAll());
   const getOne = (store,key) => request(store,'readonly',s=>s.get(key));
-  const syncEntityMap={products:'products',orders:'orders',tables:'tables',expenses:'expenses',stockMoves:'stockMoves',auditLogs:'auditLogs'};
+  const syncEntityMap={products:'products',orders:'orders',tables:'tables',expenses:'expenses',stockMoves:'stockMoves',auditLogs:'auditLogs',settings:'settings'};
   let syncDeviceIdPromise=null;
   async function getSyncDeviceId(){
     if(!syncDeviceIdPromise) syncDeviceIdPromise=(async()=>{
@@ -164,17 +164,147 @@
   }
   async function queueSyncChange(store,value,operation='upsert'){
     if(!db||!syncEntityMap[store]) return;
+    if(store==='settings'&&!String(value?.key||'').startsWith('menuCategories_')) return;
     const restaurantId=value?.restaurantId||currentRestaurant?.id;
     if(!restaurantId||restaurantId==='restaurant_default') return;
+    const entityId=String(value?.id||value?.key||'');
+    if(!entityId) return;
     const payload={...value};
     const id=crypto.randomUUID?crypto.randomUUID():('sync_'+Date.now()+'_'+Math.random().toString(16).slice(2));
     const deviceId=await getSyncDeviceId();
-    await request('syncQueue','readwrite',s=>s.put({id,restaurantId,entityType:syncEntityMap[store],entityId:String(value?.id||''),operation,payload,deviceId,occurredAt:new Date().toISOString()}));
+    await request('syncQueue','readwrite',s=>s.put({id,restaurantId,entityType:syncEntityMap[store],entityId,operation,payload,deviceId,occurredAt:new Date().toISOString()}));
+    requestSyncSoon();
   }
   async function logAudit(action, order, details={}){ await put('auditLogs',{id:'audit_'+Date.now()+'_'+Math.random().toString(16).slice(2,8),restaurantId:currentRestaurant?.id||'restaurant_default',orderId:order?.id||null,table:order?.table??null,action,details,employeeId:currentUser?.id||null,employeeName:currentUser?.name||'Utilisateur',role:currentUser?.role||'unknown',at:new Date().toISOString()}); }
   const put = async (store,value) => { const result=await request(store,'readwrite',s=>s.put(value)); await queueSyncChange(store,value,'upsert'); return result; };
   const remove = async (store,key) => { const old=await getOne(store,key); const result=await request(store,'readwrite',s=>s.delete(key)); if(old) await queueSyncChange(store,old,'delete'); return result; };
   const clearStore = store => request(store,'readwrite',s=>s.clear());
+  let syncRestaurantId=null,syncChannel=null,syncInFlight=false,syncTimer=null,syncReady=false;
+  const syncStores={products:'products',orders:'orders',tables:'tables',expenses:'expenses',stockMoves:'stockMoves',auditLogs:'auditLogs',settings:'settings'};
+  function setSyncStatus(text,type='info'){
+    const node=$('syncStatus');
+    if(node){node.textContent='Synchronisation : '+text;node.style.borderLeftColor=type==='success'?'#4ade80':type==='error'?'#fb7185':'#9b5de5';}
+  }
+  function requestSyncSoon(){if(!syncReady||!navigator.onLine)return;clearTimeout(syncTimer);syncTimer=setTimeout(()=>syncNow().catch(err=>setSyncStatus(err.message||'Échec temporaire.', 'error')),500);}
+  function paymentIdentity(p){return p?.id||[p?.at||'',p?.by||'',p?.method||'',Number(p?.amount)||0].join('|');}
+  function mergeOrderRecords(local,incoming){
+    if(!local)return incoming;
+    if(!incoming)return local;
+    const localTime=Date.parse(local.updatedAt||local.createdAt||0)||0;
+    const incomingTime=Date.parse(incoming.updatedAt||incoming.createdAt||0)||0;
+    const base=incomingTime>=localTime?incoming:local;
+    const payments=new Map();
+    for(const p of [...(local.payments||[]),...(incoming.payments||[])])payments.set(paymentIdentity(p),p);
+    const merged={...base,payments:[...payments.values()]};
+    if(merged.payments.length){
+      const sum=merged.payments.reduce((n,p)=>n+(Number(p.amount)||0),0);
+      merged.paid=Math.max(sum,Number(base.paid)||0);
+      merged.balance=Math.max(0,Number(merged.total||0)-merged.paid);
+      merged.status=merged.balance<=0?'paid':'open';
+    }
+    return merged;
+  }
+  async function applyRemoteSyncEvent(ev){
+    const store=syncStores[ev.entity_type];if(!store||!ev.entity_id)return;
+    const key=store==='settings'?(ev.payload?.key||ev.entity_id):ev.entity_id;
+    const local=await getOne(store,key);
+    const pending=(await getAll('syncQueue')).filter(q=>q.restaurantId===ev.restaurant_id&&q.entityType===ev.entity_type&&q.entityId===ev.entity_id);
+    const hasNewerPending=pending.some(q=>Date.parse(q.occurredAt)>Date.parse(ev.occurred_at));
+    if(ev.event_type==='delete'){
+      const localTime=Date.parse(local?.updatedAt||local?.createdAt||local?.at||0)||0;
+      if(local&&!hasNewerPending&&localTime<=Date.parse(ev.occurred_at))await request(store,'readwrite',s=>s.delete(key));
+      return;
+    }
+    const incoming=ev.payload||{};
+    if(store==='orders'){
+      const merged=mergeOrderRecords(local,incoming);
+      if(!hasNewerPending||merged!==local)await request(store,'readwrite',s=>s.put(merged));
+    }else{
+      const localTime=Date.parse(local?.updatedAt||local?.createdAt||local?.at||0)||0;
+      const incomingTime=Date.parse(incoming.updatedAt||incoming.createdAt||incoming.at||ev.occurred_at)||Date.parse(ev.occurred_at);
+      if(!local||(!hasNewerPending&&incomingTime>=localTime))await request(store,'readwrite',s=>s.put(incoming));
+    }
+  }
+  async function seedFirstCloudSnapshot(){
+    const {data:existing,error}=await supabaseClient.from('restaurant_sync_events').select('event_id').eq('restaurant_id',syncRestaurantId).limit(1);
+    if(error)throw error;
+    if(existing?.length)return;
+    const queued=await getAll('syncQueue');
+    if(queued.some(q=>q.restaurantId===syncRestaurantId))return;
+    for(const store of Object.keys(syncEntityMap)){
+      const rows=await getAll(store);
+      for(const row of rows){
+        if(store==='settings'&&!String(row.key||'').startsWith('menuCategories_'))continue;
+        if(store!=='settings'&&row.restaurantId!==syncRestaurantId)continue;
+        await queueSyncChange(store,row,'upsert');
+      }
+    }
+  }
+  async function pushSyncQueue(){
+    const queue=(await getAll('syncQueue')).filter(q=>q.restaurantId===syncRestaurantId).sort((a,b)=>a.occurredAt.localeCompare(b.occurredAt));
+    for(let i=0;i<queue.length;i+=100){
+      const batch=queue.slice(i,i+100),ids=batch.map(q=>q.id);
+      const {data:known,error:readError}=await supabaseClient.from('restaurant_sync_events').select('event_id').in('event_id',ids);
+      if(readError)throw readError;
+      const knownIds=new Set((known||[]).map(x=>x.event_id));
+      const rows=batch.filter(q=>!knownIds.has(q.id)).map(q=>({event_id:q.id,restaurant_id:q.restaurantId,entity_type:q.entityType,entity_id:q.entityId,event_type:q.operation,payload:q.payload||{},device_id:q.deviceId,occurred_at:q.occurredAt}));
+      if(rows.length){
+        const {error:insertError}=await supabaseClient.from('restaurant_sync_events').insert(rows);
+        if(insertError)throw insertError;
+      }
+      for(const q of batch)await request('syncQueue','readwrite',s=>s.delete(q.id));
+    }
+  }
+  async function pullSyncEvents(){
+    const cursorKey='syncCursor_'+syncRestaurantId;
+    let cursor=(await getOne('settings',cursorKey))?.value||'1970-01-01T00:00:00.000Z';
+    let offset=0,lastReceived=cursor;
+    while(true){
+      const {data,error}=await supabaseClient.from('restaurant_sync_events').select('event_id,restaurant_id,entity_type,entity_id,event_type,payload,device_id,occurred_at,received_at').eq('restaurant_id',syncRestaurantId).gte('received_at',cursor).order('received_at',{ascending:true}).order('event_id',{ascending:true}).range(offset,offset+499);
+      if(error)throw error;
+      const events=data||[];
+      for(const ev of events){await applyRemoteSyncEvent(ev);if(ev.received_at>lastReceived)lastReceived=ev.received_at;}
+      if(events.length<500)break;
+      offset+=500;
+    }
+    if(lastReceived!==cursor)await request('settings','readwrite',s=>s.put({key:cursorKey,value:lastReceived}));
+  }
+  async function syncNow(){
+    if(syncInFlight||!syncReady||!navigator.onLine||!supabaseClient)return;
+    syncInFlight=true;
+    try{
+      const {data:{session},error}=await supabaseClient.auth.getSession();
+      if(error)throw error;
+      if(!session){setSyncStatus('hors ligne ou session expirée. Les modifications restent enregistrées sur cet appareil.');return;}
+      await pushSyncQueue();
+      await pullSyncEvents();
+      const remaining=(await getAll('syncQueue')).filter(q=>q.restaurantId===syncRestaurantId).length;
+      setSyncStatus(remaining?'en attente de '+remaining+' modification(s).':'à jour · appareils connectés','success');
+      window.dispatchEvent(new CustomEvent('vorak-sync-applied'));
+    }catch(err){setSyncStatus(err.message||'connexion impossible. Les données locales sont conservées.','error');}
+    finally{syncInFlight=false;}
+  }
+  async function startCloudSync(){
+    if(!supabaseClient||!currentRestaurant?.id||currentRestaurant.id==='restaurant_default')return;
+    try{
+      const {data:{session},error}=await supabaseClient.auth.getSession();if(error)throw error;
+      if(!session){syncReady=false;setSyncStatus('mode local · connexion cloud non active.');return;}
+      const {data:profile,error:profileError}=await supabaseClient.from('director_profiles').select('restaurant_id').eq('user_id',session.user.id).single();
+      if(profileError)throw profileError;
+      if(profile.restaurant_id!==currentRestaurant.id)throw new Error('Le compte cloud ne correspond pas à ce restaurant sur cet appareil.');
+      syncRestaurantId=profile.restaurant_id;syncReady=true;
+      await seedFirstCloudSnapshot();
+      if(syncChannel)await supabaseClient.removeChannel(syncChannel);
+      syncChannel=supabaseClient.channel('vorak-sync-'+syncRestaurantId).on('postgres_changes',{event:'INSERT',schema:'public',table:'restaurant_sync_events',filter:'restaurant_id=eq.'+syncRestaurantId},()=>syncNow()).subscribe();
+      await syncNow();
+      if(!window.vorakSyncListeners){
+        window.vorakSyncListeners=true;
+        window.addEventListener('online',()=>{if(syncReady){setSyncStatus('connexion rétablie, synchronisation…');syncNow();}});
+        window.addEventListener('offline',()=>setSyncStatus('hors connexion · modifications conservées localement.'));
+        setInterval(()=>{if(syncReady&&navigator.onLine)syncNow();},30000);
+      }
+    }catch(err){syncReady=false;setSyncStatus(err.message||'initialisation impossible.','error');}
+  }
   function randomBytes(n){ const a=new Uint8Array(n); crypto.getRandomValues(a); return a; }
   function toHex(bytes){ return [...bytes].map(b=>b.toString(16).padStart(2,'0')).join(''); }
   async function hashPin(pin,saltHex){
@@ -260,7 +390,7 @@
   $('loginButton').addEventListener('click',async()=>{
     const id=$('loginUser').value,pin=$('loginPin').value; message('loginMessage','');
     if(!validPin(pin)) return message('loginMessage','Saisissez votre PIN de 4 à 6 chiffres.');
-    try{ const user=await getOne('users',id); if(!user||!user.active||!(await verifyPin(pin,user))) return message('loginMessage','Profil ou PIN incorrect.'); currentUser=user; $('loginPin').value=''; renderDashboard(); show('dashboardScreen'); }
+    try{ const user=await getOne('users',id); if(!user||!user.active||!(await verifyPin(pin,user))) return message('loginMessage','Profil ou PIN incorrect.'); currentUser=user; $('loginPin').value=''; renderDashboard(); show('dashboardScreen'); startCloudSync(); }
     catch(err){ message('loginMessage',err.message||'Connexion impossible.'); }
   });
   $('loginPin').addEventListener('keydown',e=>{if(e.key==='Enter')$('loginButton').click();});
@@ -348,7 +478,7 @@
         tableAccountId=tableRecord?.status==='occupied'&&tableRecord.tableAccountId?tableRecord.tableAccountId:(openOrders.find(o=>o.tableAccountId)?.tableAccountId||'tableacct_'+Date.now()+'_'+Math.random().toString(16).slice(2,7));
         for(const oldOrder of openOrders){if(oldOrder.tableAccountId!==tableAccountId){oldOrder.tableAccountId=tableAccountId;oldOrder.updatedAt=now;await put('orders',oldOrder);await logAudit('Ancienne commande rattachée au compte de table',oldOrder,{tableAccountId});}}
       }
-      const order={id:'order_'+Date.now()+'_'+Math.random().toString(16).slice(2,7),restaurantId,channel,table,tableAccountId,items:saleItems.map(item=>({...item})),total,paid,balance:total-paid,status:paid>=total?'paid':'open',kitchenStatus:'pending',updatedAt:now,payments:paid?[{amount:paid,method:$('paymentMethod').value,at:now,by:currentUser.id}]:[],createdAt:now,createdBy:currentUser.id};
+      const order={id:'order_'+Date.now()+'_'+Math.random().toString(16).slice(2,7),restaurantId,channel,table,tableAccountId,items:saleItems.map(item=>({...item})),total,paid,balance:total-paid,status:paid>=total?'paid':'open',kitchenStatus:'pending',updatedAt:now,payments:paid?[{id:'payment_'+(crypto.randomUUID?crypto.randomUUID():Date.now()),amount:paid,method:$('paymentMethod').value,at:now,by:currentUser.id}]:[],createdAt:now,createdBy:currentUser.id};
       await put('orders',order);
       if(table!==null)await put('tables',{id:tableId,restaurantId,number:table,status:'occupied',tableAccountId,openedAt:tableRecord?.status==='occupied'?(tableRecord.openedAt||now):now,updatedAt:now});
       await logAudit('Commande enregistrée à la caisse',order,{total,paid,channel,tableAccountId});
@@ -402,7 +532,7 @@
       return '<div class="ordercard"><div class="orderhead"><div><strong>'+(o.channel==='table'?'Table '+o.table:'Comptoir')+' · '+money(o.total)+'</strong><div class="small muted">'+new Date(o.createdAt).toLocaleString('fr-FR')+' · '+escapeHtml(payLabel)+'</div>'+(o.tableAccountId?'<div class="notice">Compte de table : '+accountCount+' commande(s) · reste global : '+money(accountDue)+'</div>':'')+'</div><span class="status">'+(labels[kitchen]||'À préparer')+'</span></div><div class="orderitems">'+lines+'</div>'+actions+(history.length?'<div class="small muted">Historique : '+history.map(x=>escapeHtml(x.employeeName)+' · '+escapeHtml(x.action)+' · '+new Date(x.at).toLocaleTimeString('fr-FR')).join(' | ')+'</div>':'')+'</div>';
     }).join(''):'Aucune commande enregistrée.';
     $('ordersList').querySelectorAll('[data-kitchen]').forEach(b=>b.onclick=async()=>{const o=await getOne('orders',b.dataset.id);if(!o)return;o.kitchenStatus=b.dataset.kitchen;o.updatedAt=new Date().toISOString();o.kitchenUpdatedBy=currentUser.id;await put('orders',o);await logAudit('Statut cuisine : '+(b.dataset.kitchen==='ready'?'prête':'en préparation'),o,{kitchenStatus:o.kitchenStatus});await renderOrders();});
-    $('ordersList').querySelectorAll('[data-pay]').forEach(b=>b.onclick=async()=>{const o=await getOne('orders',b.dataset.pay);if(!o)return;const balance=Number(o.balance??(o.total-(o.paid||0))),raw=prompt('Montant à encaisser (reste dû : '+money(balance)+') :');if(raw===null)return;const amount=Number(raw);if(!Number.isInteger(amount)||amount<=0||amount>balance)return alert('Saisissez un montant entier positif, inférieur ou égal au reste dû.');const method=prompt('Mode de paiement : cash, tmoney ou flooz','cash');if(method===null)return;const m=method.trim().toLowerCase();if(!['cash','tmoney','flooz'].includes(m))return alert('Mode accepté : cash, tmoney ou flooz.');o.payments=o.payments||[];o.payments.push({amount,method:m,at:new Date().toISOString(),by:currentUser.id});o.paid=(o.paid||0)+amount;o.balance=o.total-o.paid;o.status=o.balance<=0?'paid':'open';o.updatedAt=new Date().toISOString();await put('orders',o);await logAudit('Paiement encaissé',o,{amount,method:m,balance:o.balance});await renderOrders();});
+    $('ordersList').querySelectorAll('[data-pay]').forEach(b=>b.onclick=async()=>{const o=await getOne('orders',b.dataset.pay);if(!o)return;const balance=Number(o.balance??(o.total-(o.paid||0))),raw=prompt('Montant à encaisser (reste dû : '+money(balance)+') :');if(raw===null)return;const amount=Number(raw);if(!Number.isInteger(amount)||amount<=0||amount>balance)return alert('Saisissez un montant entier positif, inférieur ou égal au reste dû.');const method=prompt('Mode de paiement : cash, tmoney ou flooz','cash');if(method===null)return;const m=method.trim().toLowerCase();if(!['cash','tmoney','flooz'].includes(m))return alert('Mode accepté : cash, tmoney ou flooz.');o.payments=o.payments||[];o.payments.push({id:'payment_'+(crypto.randomUUID?crypto.randomUUID():Date.now()),amount,method:m,at:new Date().toISOString(),by:currentUser.id});o.paid=(o.paid||0)+amount;o.balance=o.total-o.paid;o.status=o.balance<=0?'paid':'open';o.updatedAt=new Date().toISOString();await put('orders',o);await logAudit('Paiement encaissé',o,{amount,method:m,balance:o.balance});await renderOrders();});
     $('ordersList').querySelectorAll('[data-release-table]').forEach(b=>b.onclick=async()=>{if(currentUser.role!=='cashier'&&currentUser.role!=='director')return alert('Seul le directeur ou le caissier peut libérer une table.');const accountId=b.dataset.releaseTable,table=Number(b.dataset.table),restaurantId=currentRestaurant?.id||'restaurant_default';const accountOrders=(await getAll('orders')).filter(o=>(o.restaurantId||'restaurant_default')===restaurantId&&o.tableAccountId===accountId);const due=accountOrders.reduce((sum,o)=>sum+Math.max(0,Number(o.balance??(o.total-(o.paid||0)))),0);if(due>0)return alert('Impossible de libérer la table : il reste '+money(due)+' à payer.');const id=tableRecordId(restaurantId,table),record=await getOne('tables',id);if(!record||record.status!=='occupied'||record.tableAccountId!==accountId)return alert('Ce compte de table n’est plus actif. Actualisez la liste.');const now=new Date().toISOString();record.status='free';record.lastAccountId=accountId;record.tableAccountId=null;record.closedAt=now;record.closedBy=currentUser.id;record.updatedAt=now;await put('tables',record);if(accountOrders[0])await logAudit('Table libérée',accountOrders[0],{table,tableAccountId:accountId});await renderOrders();});
   }
 
