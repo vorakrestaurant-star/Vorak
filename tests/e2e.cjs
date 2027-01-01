@@ -118,7 +118,14 @@ const files = {
     await page.locator('#sendOrder').click();
     await page.locator('#ordersList').getByText('Compte de table : 1 commande(s)').waitFor();
 
-    console.log('VORAK E2E OK: configuration, menu, profils, commandes, cuisine, paiements, clôture et réouverture de table.');
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await context.setOffline(true);
+    await page.reload();
+    await page.locator('#loginScreen').waitFor();
+    await page.waitForFunction(() => document.querySelectorAll('#loginUser option').length >= 4);
+    await context.setOffline(false);
+
+    console.log('VORAK E2E OK: configuration, menu, profils, commandes, cuisine, paiements, clôture, réouverture et accès hors ligne.');
   } finally {
     if (browser) await browser.close();
     await new Promise(resolve => server.close(resolve));
