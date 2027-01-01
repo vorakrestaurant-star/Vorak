@@ -66,6 +66,7 @@ const files = {
 
     async function login(name, pin) {
       await page.locator('#logoutButton').click();
+      await page.locator('#loginUser option').nth(1).waitFor();
       await page.locator('#loginUser').selectOption({ label: name });
       await page.locator('#loginPin').fill(pin);
       await page.locator('#loginButton').click();
@@ -79,8 +80,8 @@ const files = {
       await page.locator('#orderProduct').selectOption(productId);
       await page.locator('#addOrderItem').click();
       await page.locator('#sendOrder').click();
-      await page.locator('#ordersList').getByText('Compte de table : 2 commande(s)').waitFor();
     }
+    await page.locator('#ordersList').getByText('Compte de table : 2 commande(s)').waitFor();
 
     await login('Cuisinier Test — Cuisinier', '3333');
     await page.locator('[data-module="orders"]').click();
