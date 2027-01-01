@@ -296,7 +296,7 @@
       syncRestaurantId=profile.restaurant_id;syncReady=true;
       await seedFirstCloudSnapshot();
       if(syncChannel)await supabaseClient.removeChannel(syncChannel);
-      syncChannel=supabaseClient.channel('vorak-sync-'+syncRestaurantId).on('postgres_changes',{event:'INSERT',schema:'public',table:'restaurant_sync_events',filter:'restaurant_id=eq.'+syncRestaurantId},()=>syncNow()).subscribe();
+      syncChannel=supabaseClient.channel('vorak-sync-'+syncRestaurantId).on('postgres_changes',{event:'INSERT',schema:'public',table:'restaurant_sync_events',filter:'restaurant_id=eq.'+syncRestaurantId},()=>syncNow()).subscribe(status=>{if(status==='SUBSCRIBED')setSyncStatus('connecté · écoute en temps réel','success');else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT')setSyncStatus('reconnexion au service temps réel…','error');});
       await syncNow();
       if(!window.vorakSyncListeners){
         window.vorakSyncListeners=true;
@@ -582,6 +582,7 @@
     if(!confirm('Attention : les données actuelles seront remplacées. Continuer ?'))return;
     try{const backup=JSON.parse(await file.text());if(backup.format!=='VORAK_BACKUP'||!backup.data)throw new Error('Fichier VORAK non reconnu.');for(const s of STORES){await clearStore(s);for(const row of (backup.data[s]||[]))await put(s,row);}message('backupMessage','Restauration terminée. Reconnectez-vous avec un profil présent dans la sauvegarde.','success');setTimeout(()=>{currentUser=null;showLogin();},1400);}catch(err){message('backupMessage','Restauration impossible : '+err.message);}
   });
+  window.addEventListener('vorak-sync-applied',()=>{if(!currentUser)return;if(!$('ordersScreen').classList.contains('hidden'))renderOrders();if(!$('menuScreen').classList.contains('hidden'))renderProducts();if(!$('tablesScreen').classList.contains('hidden'))renderTables();if(!$('cashScreen').classList.contains('hidden'))renderRecentOrders();});
   init();
 })();
 </script>
