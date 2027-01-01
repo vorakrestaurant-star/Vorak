@@ -90,7 +90,7 @@ const files = {
     await page.locator('#ordersBack').click();
     await page.locator('[data-module="tables"]').click();
     await page.locator('#tablesGrid').getByText('Table 1').waitFor();
-    await page.locator('#tablesGrid').getByText('Occupée').waitFor();
+    await page.locator('#tablesGrid .ordercard').nth(1).getByText('Occupée').waitFor();
     await page.locator('#tablesBack').click();
 
     await login('Cuisinier Test — Cuisinier', '3333');
