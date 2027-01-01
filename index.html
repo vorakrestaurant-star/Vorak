@@ -151,6 +151,7 @@
   const getAll = store => request(store,'readonly',s=>s.getAll());
   const getOne = (store,key) => request(store,'readonly',s=>s.get(key));
   const syncEntityMap={products:'products',orders:'orders',tables:'tables',expenses:'expenses',stockMoves:'stockMoves',auditLogs:'auditLogs',settings:'settings'};
+  function makeSyncUuid(){if(crypto.randomUUID)return crypto.randomUUID();const bytes=randomBytes(16);bytes[6]=(bytes[6]&15)|64;bytes[8]=(bytes[8]&63)|128;const h=toHex(bytes);return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);}
   let syncDeviceIdPromise=null;
   async function getSyncDeviceId(){
     if(!syncDeviceIdPromise) syncDeviceIdPromise=(async()=>{
@@ -170,7 +171,7 @@
     const entityId=String(value?.id||value?.key||'');
     if(!entityId) return;
     const payload={...value};
-    const id=crypto.randomUUID?crypto.randomUUID():('sync_'+Date.now()+'_'+Math.random().toString(16).slice(2));
+    const id=makeSyncUuid();
     const deviceId=await getSyncDeviceId();
     await request('syncQueue','readwrite',s=>s.put({id,restaurantId,entityType:syncEntityMap[store],entityId,operation,payload,deviceId,occurredAt:new Date().toISOString()}));
     requestSyncSoon();
