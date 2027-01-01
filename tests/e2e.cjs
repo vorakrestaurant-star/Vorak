@@ -119,6 +119,21 @@ const files = {
     await page.locator('#sendOrder').click();
     await page.locator('#ordersList').getByText('Compte de table : 1 commande(s)').waitFor();
 
+    await login('Caissier Test — Caissier', '4444');
+    await page.locator('[data-module="cash"]').click();
+    await page.locator('#saleChannel').selectOption('table');
+    await page.locator('#saleTable').selectOption('2');
+    await page.locator('#saleProduct').selectOption(productId);
+    await page.locator('#addSaleItem').click();
+    await page.locator('#paymentAmount').fill('0');
+    await page.locator('#saveSale').click();
+    await page.locator('#cashMessage').getByText('Commande enregistrée.').waitFor();
+    await page.locator('#cashBack').click();
+    await page.locator('[data-module="tables"]').click();
+    await page.locator('#tablesGrid').getByText('Table 2').waitFor();
+    await page.locator('#tablesGrid').getByText('Occupée').waitFor();
+    await page.locator('#tablesBack').click();
+
     await page.evaluate(() => navigator.serviceWorker.ready);
     await context.setOffline(true);
     await page.reload();
@@ -126,7 +141,7 @@ const files = {
     await page.waitForFunction(() => document.querySelectorAll('#loginUser option').length >= 4);
     await context.setOffline(false);
 
-    console.log('VORAK E2E OK: configuration, menu, profils, commandes, cuisine, paiements, clôture, réouverture et accès hors ligne.');
+    console.log('VORAK E2E OK: configuration, menu, profils, commandes, cuisine, paiements, clôture, réouverture, ventes caisse-table et accès hors ligne.');
   } finally {
     if (browser) await browser.close();
     await new Promise(resolve => server.close(resolve));
