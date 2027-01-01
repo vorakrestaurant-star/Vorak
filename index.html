@@ -135,7 +135,7 @@
 (() => {
   'use strict';
   const DB_NAME = 'VORAK_LOCAL_DB';
-  const DB_VERSION = 2;
+  const DB_VERSION = 3;
   const STORES = ['restaurants','settings','users','products','orders','tables','expenses','stockMoves','auditLogs'];
   const ROLE_LABELS = {director:'Directeur',cashier:'Caissier',server:'Serveur',cook:'Cuisinier',stock:'Gestionnaire de stock'};
   let db, currentUser = null, currentRestaurant = null, cloudBootstrap = null;
@@ -146,13 +146,24 @@
   const show = id => { ['cloudAuthScreen','setupScreen','loginScreen','dashboardScreen','staffScreen','backupScreen','cashScreen','ordersScreen','tablesScreen','menuScreen'].forEach(s => $(s).classList.add('hidden')); $(id).classList.remove('hidden'); };
   const message = (id, text, type='error') => { $(id).innerHTML = text ? `<div class="${type}">${escapeHtml(text)}</div>` : ''; };
   const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  function openDB(){ return new Promise((resolve,reject)=>{ const req=indexedDB.open(DB_NAME,DB_VERSION); req.onupgradeneeded=()=>{ const d=req.result; STORES.forEach(name=>{ if(!d.objectStoreNames.contains(name)){ d.createObjectStore(name,{keyPath:name==='settings'?'key':'id'}); }}); }; req.onsuccess=()=>resolve(req.result); req.onerror=()=>reject(req.error); }); }
+  function openDB(){ return new Promise((resolve,reject)=>{ const req=indexedDB.open(DB_NAME,DB_VERSION); req.onupgradeneeded=()=>{ const d=req.result; STORES.forEach(name=>{ if(!d.objectStoreNames.contains(name)){ d.createObjectStore(name,{keyPath:name==='settings'?'key':'id'}); }}); if(!d.objectStoreNames.contains('syncQueue')) d.createObjectStore('syncQueue',{keyPath:'id'}); }; req.onsuccess=()=>resolve(req.result); req.onerror=()=>reject(req.error); }); }
   function request(store, mode, fn){ return new Promise((resolve,reject)=>{ const tx=db.transaction(store,mode); const req=fn(tx.objectStore(store)); req.onsuccess=()=>resolve(req.result); req.onerror=()=>reject(req.error); tx.onabort=()=>reject(tx.error); }); }
   const getAll = store => request(store,'readonly',s=>s.getAll());
-  async function logAudit(action, order, details={}){ await put('auditLogs',{id:'audit_'+Date.now()+'_'+Math.random().toString(16).slice(2,8),restaurantId:currentRestaurant?.id||'restaurant_default',orderId:order?.id||null,table:order?.table??null,action,details,employeeId:currentUser?.id||null,employeeName:currentUser?.name||'Utilisateur',role:currentUser?.role||'unknown',at:new Date().toISOString()}); }
   const getOne = (store,key) => request(store,'readonly',s=>s.get(key));
-  const put = (store,value) => request(store,'readwrite',s=>s.put(value));
-  const remove = (store,key) => request(store,'readwrite',s=>s.delete(key));
+  const syncEntityMap={products:'products',orders:'orders',tables:'tables',expenses:'expenses',stockMoves:'stockMoves',auditLogs:'auditLogs'};
+  async function queueSyncChange(store,value,operation='upsert'){
+    if(!db||!syncEntityMap[store]) return;
+    const restaurantId=value?.restaurantId||currentRestaurant?.id;
+    if(!restaurantId||restaurantId==='restaurant_default') return;
+    const payload={...value};
+    if(store==='users'){delete payload.pinHash;delete payload.pinSalt;delete payload.authEmail;delete payload.authUserId;delete payload.loginAlias;}
+    const id=crypto.randomUUID?crypto.randomUUID():('sync_'+Date.now()+'_'+Math.random().toString(16).slice(2));
+    await request('syncQueue','readwrite',s=>s.put({id,restaurantId,entityType:syncEntityMap[store],entityId:String(value?.id||''),operation,payload,deviceId:(awaitlessDeviceId||='device_'+Date.now()),occurredAt:new Date().toISOString()}));
+  }
+  let awaitlessDeviceId=null;
+  async function logAudit(action, order, details={}){ await put('auditLogs',{id:'audit_'+Date.now()+'_'+Math.random().toString(16).slice(2,8),restaurantId:currentRestaurant?.id||'restaurant_default',orderId:order?.id||null,table:order?.table??null,action,details,employeeId:currentUser?.id||null,employeeName:currentUser?.name||'Utilisateur',role:currentUser?.role||'unknown',at:new Date().toISOString()}); }
+  const put = async (store,value) => { const result=await request(store,'readwrite',s=>s.put(value)); await queueSyncChange(store,value,'upsert'); return result; };
+  const remove = async (store,key) => { const old=await getOne(store,key); const result=await request(store,'readwrite',s=>s.delete(key)); if(old) await queueSyncChange(store,old,'delete'); return result; };
   const clearStore = store => request(store,'readwrite',s=>s.clear());
   function randomBytes(n){ const a=new Uint8Array(n); crypto.getRandomValues(a); return a; }
   function toHex(bytes){ return [...bytes].map(b=>b.toString(16).padStart(2,'0')).join(''); }
