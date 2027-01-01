@@ -103,8 +103,18 @@ const files = {
     await page.locator('[data-pay]').first().click();
     await page.locator('[data-pay]').first().click();
     await page.locator('#ordersList').getByText('reste global : 0 FCFA').first().waitFor();
+    await page.locator('[data-release-table]').first().waitFor();
+    await page.locator('[data-release-table]').first().click();
+    await page.waitForFunction(() => document.querySelectorAll('[data-release-table]').length === 0);
 
-    console.log('VORAK E2E OK: configuration, menu, profils, commandes, cuisine et paiements multiples.');
+    await login('Serveur Test — Serveur', '2222');
+    await page.locator('[data-module="orders"]').click();
+    await page.locator('#orderProduct').selectOption(productId);
+    await page.locator('#addOrderItem').click();
+    await page.locator('#sendOrder').click();
+    await page.locator('#ordersList').getByText('Compte de table : 1 commande(s)').waitFor();
+
+    console.log('VORAK E2E OK: configuration, menu, profils, commandes, cuisine, paiements, clôture et réouverture de table.');
   } finally {
     if (browser) await browser.close();
     await new Promise(resolve => server.close(resolve));
