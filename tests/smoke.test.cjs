@@ -7,31 +7,31 @@ const manifest = JSON.parse(fs.readFileSync('manifest.webmanifest', 'utf8'));
 const sw = fs.readFileSync('sw.js', 'utf8');
 
 test('la page principale contient un script JavaScript embarqué', () => {
-  assert.match(html, /<script>[\\s\\S]*?<\\/script>/);
+  assert.ok(html.includes('<script>') && html.includes('</script>'));
 });
 
 test('la base locale conserve les stores et ajoute le journal', () => {
-  assert.match(html, /const DB_VERSION = 2;/);
-  assert.match(html, /'auditLogs'/);
-  assert.match(html, /if\\(!d\\.objectStoreNames\\.contains\\(name\\)\\)/);
+  assert.ok(html.includes('const DB_VERSION = 2;'));
+  assert.ok(html.includes("'auditLogs'"));
+  assert.ok(html.includes('if(!d.objectStoreNames.contains(name))'));
 });
 
-test('le parcours serveur transmet les commandes sans validation du directeur', () => {
-  assert.match(html, /Transmettre à la cuisine/);
-  assert.match(html, /Commande transmise à la cuisine/);
-  assert.match(html, /currentUser\\.role!=='server'&&currentUser\\.role!=='director'/);
+test('le serveur peut transmettre les commandes directement à la cuisine', () => {
+  assert.ok(html.includes('Transmettre à la cuisine'));
+  assert.ok(html.includes('Commande transmise à la cuisine'));
+  assert.ok(html.includes("currentUser.role!=='server'&&currentUser.role!=='director'"));
 });
 
-test('les commandes ouvertes de la même table sont regroupées', () => {
-  assert.match(html, /const openOrders=/);
-  assert.match(html, /oldOrder\\.tableAccountId!==tableAccountId/);
-  assert.match(html, /reste global/);
+test('les anciennes commandes ouvertes sont rattachées au compte partagé', () => {
+  assert.ok(html.includes('const openOrders='));
+  assert.ok(html.includes('oldOrder.tableAccountId!==tableAccountId'));
+  assert.ok(html.includes('reste global'));
 });
 
 test('la cuisine et la caisse disposent des actions de suivi', () => {
-  assert.match(html, /data-kitchen/);
-  assert.match(html, /data-pay/);
-  assert.match(html, /Paiement encaissé/);
+  assert.ok(html.includes('data-kitchen'));
+  assert.ok(html.includes('data-pay'));
+  assert.ok(html.includes('Paiement encaissé'));
 });
 
 test('le manifeste PWA est configuré pour une installation', () => {
@@ -42,6 +42,6 @@ test('le manifeste PWA est configuré pour une installation', () => {
 });
 
 test('le service worker met en cache les fichiers essentiels', () => {
-  assert.match(sw, /addAll\\(ASSETS\\)/);
-  assert.match(sw, /self\\.clients\\.claim/);
+  assert.ok(sw.includes('addAll(ASSETS)'));
+  assert.ok(sw.includes('self.clients.claim'));
 });
