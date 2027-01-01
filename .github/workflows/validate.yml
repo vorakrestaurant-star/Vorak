@@ -1,7 +1,7 @@
 name: VORAK validation
 
 concurrency:
-  group: vorak-validation-${{ github.event.pull_request.head.ref || github.ref_name }}
+  group: vorak-validation-${{ github.sha }}
   cancel-in-progress: true
 
 on:
@@ -15,6 +15,7 @@ on:
 jobs:
   validate:
     runs-on: ubuntu-24.04
+    timeout-minutes: 3
     steps:
       - name: Récupérer le code
         uses: actions/checkout@v4
