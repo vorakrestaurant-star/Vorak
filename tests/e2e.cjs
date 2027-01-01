@@ -81,7 +81,7 @@ const files = {
       await page.locator('#addOrderItem').click();
       await page.locator('#sendOrder').click();
     }
-    await page.locator('#ordersList').getByText('Compte de table : 2 commande(s)').waitFor();
+    await page.locator('#ordersList').getByText('Compte de table : 2 commande(s)').first().waitFor();
 
     await login('Cuisinier Test — Cuisinier', '3333');
     await page.locator('[data-module="orders"]').click();
