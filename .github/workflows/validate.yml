@@ -1,5 +1,9 @@
 name: VORAK validation
 
+concurrency:
+  group: vorak-validation-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+
 on:
   push:
     branches:
