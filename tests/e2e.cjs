@@ -87,6 +87,7 @@ const files = {
       await page.locator('#sendOrder').click();
     }
     await page.locator('#ordersList').getByText('Compte de table : 2 commande(s)').first().waitFor();
+    await page.locator('#ordersBack').click();
     await page.locator('[data-module="tables"]').click();
     await page.locator('#tablesGrid').getByText('Table 1').waitFor();
     await page.locator('#tablesGrid').getByText('Occupée').waitFor();
