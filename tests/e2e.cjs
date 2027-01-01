@@ -90,6 +90,13 @@ const files = {
     await page.locator('#ordersBack').click();
     await page.locator('[data-module="tables"]').click();
     await page.locator('#tablesGrid').getByText('Table 1').waitFor();
+    console.log('TABLES GRID DEBUG:', await page.locator('#tablesGrid').innerText());
+    const tableRowsDebug = await page.evaluate(async () => {
+      const db = await new Promise((resolve, reject) => { const req = indexedDB.open('VORAK_LOCAL_DB', 2); req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error); });
+      const rows = await new Promise((resolve, reject) => { const req = db.transaction('tables', 'readonly').objectStore('tables').getAll(); req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error); });
+      db.close(); return rows;
+    });
+    console.log('TABLES DB DEBUG:', JSON.stringify(tableRowsDebug));
     await page.locator('#tablesGrid .ordercard').first().getByText('Occupée').waitFor();
     await page.locator('#tablesBack').click();
 
