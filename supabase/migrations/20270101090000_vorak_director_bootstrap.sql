@@ -2,7 +2,7 @@
 -- The Edge Function verifies the confirmed Auth user before calling this RPC.
 create schema if not exists private;
 
-create or replace function private.bootstrap_vorak_director(
+create or replace function public.bootstrap_vorak_director(
   p_user_id uuid,
   p_email text,
   p_restaurant_name text,
@@ -42,5 +42,5 @@ begin
 end;
 $$;
 
-revoke all on function private.bootstrap_vorak_director(uuid, text, text, text, text) from public, anon, authenticated;
-grant execute on function private.bootstrap_vorak_director(uuid, text, text, text, text) to service_role;
+revoke all on function public.bootstrap_vorak_director(uuid, text, text, text, text) from public, anon, authenticated;
+grant execute on function public.bootstrap_vorak_director(uuid, text, text, text, text) to service_role;
