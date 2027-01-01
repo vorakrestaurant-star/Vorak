@@ -66,7 +66,7 @@ const files = {
 
     async function login(name, pin) {
       await page.locator('#logoutButton').click();
-      await page.locator('#loginUser option').nth(1).waitFor();
+      await page.waitForFunction(label => [...document.querySelectorAll('#loginUser option')].some(option => option.textContent.trim() === label), name);
       await page.locator('#loginUser').selectOption({ label: name });
       await page.locator('#loginPin').fill(pin);
       await page.locator('#loginButton').click();
