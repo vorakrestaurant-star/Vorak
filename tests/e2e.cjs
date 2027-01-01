@@ -19,14 +19,14 @@ const files = {
     res.writeHead(200, { 'Content-Type': item[1], 'Cache-Control': 'no-store' });
     res.end(fs.readFileSync(path.join(process.cwd(), item[0])));
   });
-  await new Promise(resolve => server.listen(4173, '127.0.0.1', resolve));
+  await new Promise(resolve => server.listen(4173, '0.0.0.0', resolve));
   let browser;
   try {
     browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
     const context = await browser.newContext();
     const page = await context.newPage();
     page.setDefaultTimeout(10000);
-    await page.goto('http://127.0.0.1:4173/');
+    await page.goto('http://localhost:4173/');
     await page.locator('#setupScreen').waitFor({ state: 'visible' });
 
     await page.locator('#adminName').fill('Directeur Test');
@@ -141,7 +141,7 @@ const files = {
     await page.locator('#tablesGrid .ordercard').nth(1).getByText('Occupée').waitFor();
     await page.locator('#tablesBack').click();
 
-    await page.evaluate(() => navigator.serviceWorker.ready);
+    await page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, { timeout: 10000 });
     await context.setOffline(true);
     await page.reload();
     await page.locator('#loginScreen').waitFor();
