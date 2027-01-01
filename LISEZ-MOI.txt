@@ -1,0 +1,37 @@
+VORAK — BON GOÛT — Version 0.1
+
+Contenu :
+- index.html : interface de l'application
+- manifest.webmanifest : paramètres d'installation PWA
+- sw.js : cache de démarrage hors connexion
+- icon-192.png et icon-512.png : icônes
+
+Fonctions déjà présentes :
+- première configuration du restaurant
+- création du PIN directeur
+- connexion par profil et PIN individuel
+- gestion de quatre profils employés en plus du directeur
+- activation/désactivation d'un profil et changement de PIN
+- exportation/restauration d'une sauvegarde JSON locale
+- interface sombre violet/noir
+
+Important :
+- Les données sont conservées localement dans IndexedDB sur l'appareil.
+- Cette version n'inclut pas encore la caisse, les commandes, les stocks ni les reçus.
+- Pour l'installation comme application iPhone et le fonctionnement hors connexion fiable, les fichiers doivent être publiés une première fois sur une adresse HTTPS. Ensuite, Safari peut l'ajouter à l'écran d'accueil et le service worker met en cache l'application.
+- Ouvrir directement index.html depuis l'app Fichiers peut servir à un premier aperçu, mais ne garantit pas toutes les fonctions PWA ni le stockage sur toutes les versions iOS.
+- Le code PIN est stocké sous forme d'empreinte PBKDF2-SHA256, pas en clair. Le PIN protège l'accès courant mais ne remplace pas la sécurité globale de l'iPhone.
+- Les sauvegardes JSON contiennent les empreintes PIN : gardez-les privées.
+
+
+VERSION 0.2 — MODULE CAISSE
+- Saisie d’une vente au comptoir ou sur l’une des 6 tables.
+- Ajout de plusieurs articles et calcul automatique du total.
+- Enregistrement d’un paiement initial en espèces, TMoney ou Flooz.
+- Suivi des commandes récentes et du solde restant.
+- Reçu consultable et imprimable depuis le navigateur ; sur iPhone, utiliser la feuille de partage / impression pour enregistrer en PDF si proposé.
+- Les transactions Mobile Money restent à confirmer et saisir manuellement.
+- Les paiements ultérieurs, le cumul de plusieurs commandes sur une même table et le partage d’addition seront ajoutés dans les étapes suivantes.
+
+
+Nouveauté version 0.4 : dans la caisse, les plats et boissons actifs du menu sont proposés dans une liste. Le choix remplit automatiquement le nom et le prix ; il reste possible de saisir une consommation manuellement.
