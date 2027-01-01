@@ -65,6 +65,11 @@ const files = {
     await page.locator('#backDashboard').click();
 
     async function login(name, pin) {
+      if (await page.locator('#ordersScreen').isVisible()) await page.locator('#ordersBack').click();
+      if (await page.locator('#cashScreen').isVisible()) await page.locator('#cashBack').click();
+      if (await page.locator('#menuScreen').isVisible()) await page.locator('#menuBack').click();
+      if (await page.locator('#staffScreen').isVisible()) await page.locator('#backDashboard').click();
+      await page.locator('#logoutButton').waitFor({ state: 'visible' });
       await page.locator('#logoutButton').click();
       await page.waitForFunction(label => [...document.querySelectorAll('#loginUser option')].some(option => option.textContent.trim() === label), name);
       await page.locator('#loginUser').selectOption({ label: name });
