@@ -12,7 +12,7 @@ FONCTIONS DISPONIBLES DANS CETTE VERSION
 - Configuration initiale du restaurant et profil directeur.
 - Connexion par profil et PIN personnel.
 - Gestion du menu : catégories, articles, prix, activation et désactivation.
-- Caisse simple : vente au comptoir ou sur table, paiement initial, reçu imprimable.
+- Caisse simple : vente au comptoir ou sur table, paiement initial et reçu imprimable.
 - Commandes : saisie par le serveur et transmission directe à la cuisine sans validation du directeur.
 - Cuisine : suivi des statuts « à préparer », « en préparation » et « prête ».
 - Caisse : encaissements ultérieurs partiels ou multiples en espèces, TMoney ou Flooz.
@@ -25,14 +25,13 @@ FONCTIONS DISPONIBLES DANS CETTE VERSION
 LIMITES IMPORTANTES
 - Les données sont conservées dans IndexedDB sur chaque appareil séparément.
 - Il n'existe pas encore de synchronisation entre l'ordinateur du restaurant et le téléphone du directeur. Les ventes saisies sur un appareil ne sont pas automatiquement visibles sur l'autre.
-- La clôture/libération officielle d'une table n'est pas encore implémentée.
-- Les modules Tables, Comptoir avancé, Stock, Dépenses et Rapports restent à construire.
+- La gestion avancée du comptoir, les modules Stock, Dépenses et Rapports financiers ne sont pas encore développés.
 - Les suppressions protégées, annulations détaillées et permissions avancées restent à renforcer.
 - Les tests automatiques ne remplacent pas les essais sur les vrais appareils et imprimantes.
 - Les paiements TMoney et Flooz sont saisis manuellement ; VORAK ne déclenche aucun transfert Mobile Money.
 
 INSTALLATION
-- iPhone : ouvrir l'adresse HTTPS de l'application dans Safari, toucher Partager, puis « Sur l'écran d'accueil ».
+- iPhone : ouvrir l'adresse HTTPS de la version publiée dans Safari, toucher Partager, puis « Sur l'écran d'accueil ».
 - Ordinateur : ouvrir la même adresse HTTPS dans Chrome ou Edge et choisir « Installer VORAK » si le navigateur le propose.
 - Le premier chargement doit se faire avec une connexion Internet. Le service worker met ensuite en cache les fichiers essentiels.
 - Installer l'application sur deux appareils ne partage pas les données : chaque appareil conserve sa propre base tant que la synchronisation n'est pas développée.
