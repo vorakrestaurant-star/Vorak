@@ -7,7 +7,7 @@ const html = readFileSync("index.html", "utf8");
 const manifest = JSON.parse(readFileSync("manifest.webmanifest", "utf8"));
 const worker = readFileSync("sw.js", "utf8");
 
-const inlineScripts = [...html.matchAll(/<script>([\\s\\S]*?)<\\/script>/g)];
+const inlineScripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
 if (inlineScripts.length !== 1) throw new Error("Expected exactly one application script block.");
 const temp = join(tmpdir(), "vorak-inline-check.mjs");
 writeFileSync(temp, inlineScripts[0][1]);
