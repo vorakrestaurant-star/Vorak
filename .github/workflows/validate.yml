@@ -1,0 +1,51 @@
+name: VORAK validation
+
+concurrency:
+  group: vorak-validation-${{ github.sha }}
+  cancel-in-progress: true
+
+on:
+  push:
+    branches:
+      - vorak-commandes-v0-5
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+
+      - name: Installer Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Extraire le JavaScript de la page
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const html = fs.readFileSync('index.html', 'utf8');
+          const start = html.indexOf('<script>');
+          const end = html.indexOf('</script>', start);
+          if (start < 0 || end < 0) throw new Error('Script principal introuvable');
+          fs.writeFileSync('/tmp/vorak-inline.js', html.slice(start + 8, end));
+          NODE
+
+      - name: Vérifier la syntaxe JavaScript
+        run: node --check /tmp/vorak-inline.js
+
+      - name: Exécuter les tests de base
+        run: node --test tests/smoke.test.cjs
+
+      - name: Installer le navigateur de test
+        run: |
+          npm install --no-save playwright@1.50.0
+          npx playwright install --with-deps chromium
+
+      - name: Simuler un service complet dans le navigateur
+        run: node tests/e2e.cjs
