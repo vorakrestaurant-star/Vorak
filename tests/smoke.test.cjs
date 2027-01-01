@@ -44,4 +44,5 @@ test('le manifeste PWA est configuré pour une installation', () => {
 test('le service worker met en cache les fichiers essentiels', () => {
   assert.ok(sw.includes('addAll(ASSETS)'));
   assert.ok(sw.includes('self.clients.claim'));
+  assert.ok(sw.includes('vorak-shell-v052'));
 });
