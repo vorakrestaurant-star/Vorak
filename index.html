@@ -151,16 +151,26 @@
   const getAll = store => request(store,'readonly',s=>s.getAll());
   const getOne = (store,key) => request(store,'readonly',s=>s.get(key));
   const syncEntityMap={products:'products',orders:'orders',tables:'tables',expenses:'expenses',stockMoves:'stockMoves',auditLogs:'auditLogs'};
+  let syncDeviceIdPromise=null;
+  async function getSyncDeviceId(){
+    if(!syncDeviceIdPromise) syncDeviceIdPromise=(async()=>{
+      const saved=await getOne('settings','syncDeviceId');
+      if(saved?.value) return saved.value;
+      const id=crypto.randomUUID?crypto.randomUUID():('device_'+Date.now()+'_'+Math.random().toString(16).slice(2));
+      await request('settings','readwrite',s=>s.put({key:'syncDeviceId',value:id}));
+      return id;
+    })();
+    return syncDeviceIdPromise;
+  }
   async function queueSyncChange(store,value,operation='upsert'){
     if(!db||!syncEntityMap[store]) return;
     const restaurantId=value?.restaurantId||currentRestaurant?.id;
     if(!restaurantId||restaurantId==='restaurant_default') return;
     const payload={...value};
-    if(store==='users'){delete payload.pinHash;delete payload.pinSalt;delete payload.authEmail;delete payload.authUserId;delete payload.loginAlias;}
     const id=crypto.randomUUID?crypto.randomUUID():('sync_'+Date.now()+'_'+Math.random().toString(16).slice(2));
-    await request('syncQueue','readwrite',s=>s.put({id,restaurantId,entityType:syncEntityMap[store],entityId:String(value?.id||''),operation,payload,deviceId:(awaitlessDeviceId||='device_'+Date.now()),occurredAt:new Date().toISOString()}));
+    const deviceId=await getSyncDeviceId();
+    await request('syncQueue','readwrite',s=>s.put({id,restaurantId,entityType:syncEntityMap[store],entityId:String(value?.id||''),operation,payload,deviceId,occurredAt:new Date().toISOString()}));
   }
-  let awaitlessDeviceId=null;
   async function logAudit(action, order, details={}){ await put('auditLogs',{id:'audit_'+Date.now()+'_'+Math.random().toString(16).slice(2,8),restaurantId:currentRestaurant?.id||'restaurant_default',orderId:order?.id||null,table:order?.table??null,action,details,employeeId:currentUser?.id||null,employeeName:currentUser?.name||'Utilisateur',role:currentUser?.role||'unknown',at:new Date().toISOString()}); }
   const put = async (store,value) => { const result=await request(store,'readwrite',s=>s.put(value)); await queueSyncChange(store,value,'upsert'); return result; };
   const remove = async (store,key) => { const old=await getOne(store,key); const result=await request(store,'readwrite',s=>s.delete(key)); if(old) await queueSyncChange(store,old,'delete'); return result; };
