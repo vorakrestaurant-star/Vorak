@@ -46,3 +46,9 @@ test('le service worker met en cache les fichiers essentiels', () => {
   assert.ok(sw.includes('self.clients.claim'));
   assert.ok(sw.includes('vorak-shell-v052'));
 });
+
+test('les tables sont suivies et ne sont libérées qu’après paiement complet', () => {
+  assert.ok(html.includes('id="tablesScreen"'));
+  assert.ok(html.includes('Libérer la table'));
+  assert.ok(html.includes("record.status='free'"));
+});
