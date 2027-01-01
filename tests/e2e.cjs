@@ -97,7 +97,7 @@ const files = {
     await page.locator('[data-pay]').first().click();
     await page.locator('[data-pay]').first().click();
     await page.locator('[data-pay]').first().click();
-    await page.locator('#ordersList').getByText('reste global : 0 FCFA').waitFor();
+    await page.locator('#ordersList').getByText('reste global : 0 FCFA').first().waitFor();
 
     console.log('VORAK E2E OK: configuration, menu, profils, commandes, cuisine et paiements multiples.');
   } finally {
