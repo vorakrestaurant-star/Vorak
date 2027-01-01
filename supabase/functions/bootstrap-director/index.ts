@@ -51,7 +51,7 @@ Deno.serve(async (req: Request) => {
     const admin = createClient(url, serviceKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
-    const { data: restaurantId, error } = await admin.schema("private").rpc("bootstrap_vorak_director", {
+    const { data: restaurantId, error } = await admin.rpc("bootstrap_vorak_director", {
       p_user_id: user.id,
       p_email: user.email,
       p_restaurant_name: restaurantName,
