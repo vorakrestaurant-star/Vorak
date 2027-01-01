@@ -200,9 +200,14 @@
     const {data,error}=await supabaseClient.auth.signInWithPassword({email,password});
     if(error) throw error;
     if(!data.user?.email_confirmed_at) throw new Error('Confirmez d’abord votre adresse e-mail depuis Gmail.');
-    const {data:boot,error:bootError}=await supabaseClient.functions.invoke('bootstrap-director',{body:{restaurantName:'BON GOÛT',displayName:'CEO'}});
-    if(bootError) throw bootError;
-    if(!boot?.success||!boot.restaurantId) throw new Error(boot?.error||'Activation du restaurant non confirmée.');
+    let boot=null;
+    const {data:created,error:bootError}=await supabaseClient.functions.invoke('bootstrap-director',{body:{restaurantName:'BON GOÛT',displayName:'CEO'}});
+    if(!bootError&&created?.success&&created.restaurantId) boot=created;
+    else {
+      const {data:profile,error:profileError}=await supabaseClient.from('director_profiles').select('restaurant_id,display_name,login_alias').eq('user_id',data.user.id).single();
+      if(profileError||!profile?.restaurant_id) throw new Error(created?.error||bootError?.message||'Activation du restaurant non confirmée.');
+      boot={success:true,restaurantId:profile.restaurant_id,loginAlias:profile.login_alias};
+    }
     cloudBootstrap={restaurantId:boot.restaurantId,authUserId:data.user.id,email:data.user.email,loginAlias:boot.loginAlias};
     $('restaurantName').value='BON GOÛT';$('adminName').value='CEO';
     message('setupMessage','Compte professionnel confirmé. Créez maintenant votre PIN local pour ouvrir VORAK sur cet appareil.','success');
