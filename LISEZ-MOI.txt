@@ -1,37 +1,43 @@
-VORAK — BON GOÛT — Version 0.1
+VORAK — BON GOÛT
+Version de développement 0.5.2
 
-Contenu :
-- index.html : interface de l'application
-- manifest.webmanifest : paramètres d'installation PWA
-- sw.js : cache de démarrage hors connexion
-- icon-192.png et icon-512.png : icônes
+FICHIERS
+- index.html : application.
+- manifest.webmanifest : paramètres d'installation progressive (PWA).
+- sw.js : mise en cache de l'application pour un accès hors connexion après le premier chargement.
+- icon-192.png et icon-512.png : icônes.
+- tests/ : vérifications automatiques.
 
-Fonctions déjà présentes :
-- première configuration du restaurant
-- création du PIN directeur
-- connexion par profil et PIN individuel
-- gestion de quatre profils employés en plus du directeur
-- activation/désactivation d'un profil et changement de PIN
-- exportation/restauration d'une sauvegarde JSON locale
-- interface sombre violet/noir
+FONCTIONS DISPONIBLES DANS CETTE VERSION
+- Configuration initiale du restaurant et profil directeur.
+- Connexion par profil et PIN personnel.
+- Gestion du menu : catégories, articles, prix, activation et désactivation.
+- Caisse simple : vente au comptoir ou sur table, paiement initial, reçu imprimable.
+- Commandes : saisie par le serveur et transmission directe à la cuisine sans validation du directeur.
+- Cuisine : suivi des statuts « à préparer », « en préparation » et « prête ».
+- Caisse : encaissements ultérieurs partiels ou multiples en espèces, TMoney ou Flooz.
+- Regroupement des commandes non réglées d'une même table et calcul du reste global.
+- Journal local des actions liées aux commandes.
+- Export et restauration manuels d'une sauvegarde JSON.
 
-Important :
-- Les données sont conservées localement dans IndexedDB sur l'appareil.
-- Cette version n'inclut pas encore la caisse, les commandes, les stocks ni les reçus.
-- Pour l'installation comme application iPhone et le fonctionnement hors connexion fiable, les fichiers doivent être publiés une première fois sur une adresse HTTPS. Ensuite, Safari peut l'ajouter à l'écran d'accueil et le service worker met en cache l'application.
-- Ouvrir directement index.html depuis l'app Fichiers peut servir à un premier aperçu, mais ne garantit pas toutes les fonctions PWA ni le stockage sur toutes les versions iOS.
-- Le code PIN est stocké sous forme d'empreinte PBKDF2-SHA256, pas en clair. Le PIN protège l'accès courant mais ne remplace pas la sécurité globale de l'iPhone.
-- Les sauvegardes JSON contiennent les empreintes PIN : gardez-les privées.
+LIMITES IMPORTANTES
+- Les données sont conservées dans IndexedDB sur chaque appareil séparément.
+- Il n'existe pas encore de synchronisation entre l'ordinateur du restaurant et le téléphone du directeur. Les ventes saisies sur un appareil ne sont pas automatiquement visibles sur l'autre.
+- La clôture/libération officielle d'une table n'est pas encore implémentée.
+- Les modules Tables, Comptoir avancé, Stock, Dépenses et Rapports restent à construire.
+- Les suppressions protégées, annulations détaillées et permissions avancées restent à renforcer.
+- Les tests automatiques ne remplacent pas les essais sur les vrais appareils et imprimantes.
+- Les paiements TMoney et Flooz sont saisis manuellement ; VORAK ne déclenche aucun transfert Mobile Money.
 
+INSTALLATION
+- iPhone : ouvrir l'adresse HTTPS de l'application dans Safari, toucher Partager, puis « Sur l'écran d'accueil ».
+- Ordinateur : ouvrir la même adresse HTTPS dans Chrome ou Edge et choisir « Installer VORAK » si le navigateur le propose.
+- Le premier chargement doit se faire avec une connexion Internet. Le service worker met ensuite en cache les fichiers essentiels.
+- Installer l'application sur deux appareils ne partage pas les données : chaque appareil conserve sa propre base tant que la synchronisation n'est pas développée.
 
-VERSION 0.2 — MODULE CAISSE
-- Saisie d’une vente au comptoir ou sur l’une des 6 tables.
-- Ajout de plusieurs articles et calcul automatique du total.
-- Enregistrement d’un paiement initial en espèces, TMoney ou Flooz.
-- Suivi des commandes récentes et du solde restant.
-- Reçu consultable et imprimable depuis le navigateur ; sur iPhone, utiliser la feuille de partage / impression pour enregistrer en PDF si proposé.
-- Les transactions Mobile Money restent à confirmer et saisir manuellement.
-- Les paiements ultérieurs, le cumul de plusieurs commandes sur une même table et le partage d’addition seront ajoutés dans les étapes suivantes.
+SAUVEGARDE ET SÉCURITÉ
+- Faire des sauvegardes régulières et les conserver dans un emplacement privé.
+- Une sauvegarde contient les profils et les empreintes des PIN ; ne pas la partager publiquement.
+- Le PIN protège l'accès dans l'application mais ne remplace pas le verrouillage et la sécurité de l'appareil.
 
-
-Nouveauté version 0.4 : dans la caisse, les plats et boissons actifs du menu sont proposés dans une liste. Le choix remplit automatiquement le nom et le prix ; il reste possible de saisir une consommation manuellement.
+Cette version est une version pilote de développement. Ne pas l'utiliser comme système de production multi-appareils avant l'ajout de la synchronisation, des modules manquants et la validation sur site.
